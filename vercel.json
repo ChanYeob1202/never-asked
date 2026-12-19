@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "express",
+  "installCommand": "npm install",
+  "functions": {
+    "server.js": {
+      "includeFiles": "{migrations/**,public/**,server/**}",
+      "maxDuration": 30
+    },
+    "api/index.js": {
+      "includeFiles": "{migrations/**,public/**,server/**}",
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/auth/(.*)", "destination": "/api" },
+    { "source": "/r/(.*)", "destination": "/api" },
+    { "source": "/preview", "destination": "/api" }
+  ]
+}

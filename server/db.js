@@ -13,8 +13,19 @@ const SECRET_PATH = path.join(LOCAL_DIR, 'secret');
 const MIGRATIONS_DIR = path.join(ROOT, 'migrations');
 
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? '';
-const published = (process.env.CURSOR_APP_ID?.trim() ?? '') !== '';
+const onVercel = Boolean(process.env.VERCEL);
+const published = (process.env.CURSOR_APP_ID?.trim() ?? '') !== '' || onVercel;
 const cache = globalThis;
+
+function poolConfig(connectionString) {
+  const local = /localhost|127\.0\.0\.1/.test(connectionString);
+  const sslDisabled = /sslmode=disable/i.test(connectionString);
+  return {
+    connectionString,
+    max: 5,
+    ssl: local || sslDisabled ? undefined : { rejectUnauthorized: false }
+  };
+}
 
 export function now() {
   return Date.now();
@@ -125,7 +136,7 @@ async function startLocal() {
 
 async function getClient() {
   if (databaseUrl !== '') {
-    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    cache.dbPool ??= new pg.Pool(poolConfig(databaseUrl));
     if (!cache.dbMigrated) {
       cache.dbMigrated = applyMigrations(
         async (text, params = []) => (await cache.dbPool.query(text, params)).rows,
@@ -160,7 +171,7 @@ async function getClient() {
   const building =
     process.env.npm_lifecycle_event === 'build' || process.env.NEXT_PHASE === 'phase-production-build';
   if (published && !building) {
-    throw new Error('DATABASE_URL is not set: declare the database in cursor-app.json and publish again');
+    throw new Error('DATABASE_URL is not set: set a Postgres DATABASE_URL for the published host');
   }
 
   cache.dbLocal ??= startLocal().catch((error) => {

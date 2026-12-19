@@ -24,6 +24,21 @@ const ALLOWED_AUDIO = new Set([
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+
+let readyPromise;
+function ready() {
+  if (!readyPromise) readyPromise = initDb();
+  return readyPromise;
+}
+
+app.use(async (_req, _res, next) => {
+  try {
+    await ready();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 app.use((req, res, next) => {
@@ -42,7 +57,7 @@ function cookieOpts() {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL),
     path: '/',
     maxAge: SESSION_MS
   };
@@ -101,9 +116,31 @@ function parseOrigin(value) {
   }
 }
 
+function requestOrigin(req) {
+  const host = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
+  if (!host) return '';
+  const proto = String(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  return parseOrigin(`${proto}://${host}`);
+}
+
+function vercelOrigin(req) {
+  if (!process.env.VERCEL) return '';
+  const fromRequest = requestOrigin(req);
+  if (fromRequest) return fromRequest;
+  if (process.env.VERCEL_ENV === 'production') {
+    const productionHost = String(process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim().replace(/^https?:\/\//, '');
+    if (productionHost) return parseOrigin(`https://${productionHost}`);
+  }
+  const deploymentHost = String(process.env.VERCEL_URL || '').trim().replace(/^https?:\/\//, '');
+  if (deploymentHost) return parseOrigin(`https://${deploymentHost}`);
+  return '';
+}
+
 function originOf(req, { allowReferer = true, allowCookie = true } = {}) {
   const configured = parseOrigin(process.env.APP_ORIGIN);
   if (configured) return configured;
+  const fromVercel = vercelOrigin(req);
+  if (fromVercel) return fromVercel;
   const fromOrigin = parseOrigin(req.get('origin'));
   if (fromOrigin) return fromOrigin;
   if (allowReferer) {
@@ -758,15 +795,25 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'server_error' });
 });
 
-await initDb();
-const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Never Asked running at http://127.0.0.1:${PORT} (${storageBackend()})`);
-});
+export async function startLocalServer() {
+  await ready();
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Never Asked running at http://127.0.0.1:${PORT} (${storageBackend()})`);
+  });
 
-async function shutdown() {
-  server.close();
-  await closeDb();
-  process.exit(0);
+  async function shutdown() {
+    server.close();
+    await closeDb();
+    process.exit(0);
+  }
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  return server;
 }
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+
+const entry = process.argv[1] ? path.resolve(process.argv[1]) : '';
+if (!process.env.VERCEL && entry === fileURLToPath(import.meta.url)) {
+  await startLocalServer();
+}
+
+export default app;

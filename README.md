@@ -35,6 +35,31 @@ Optional overrides:
 
 If `APP_SECRET` is unset, the app generates a random secret at runtime and stores it in Postgres so invitation links keep working after restarts.
 
+## Vercel
+
+The Express server in `server/index.js` handles every route, including `/api` and `/auth`. `vercel.json` sets the Framework Preset to Express so Vercel does not serve the app as static files.
+
+Vercel project settings:
+
+- Framework Preset: Express
+- Root Directory: `.`
+- Build Command: default (`npm run build`) or empty
+- Output Directory: leave unset; do not set it to `public`
+- Install Command: `npm install`
+- Node.js Version: 20.x or later
+
+Environment variables:
+
+- `DATABASE_URL` — Postgres connection string. Required. The published host does not use local PGlite.
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+
+Google OAuth authorized redirect URI:
+
+`https://never-asked.vercel.app/auth/google/callback`
+
+On Vercel production, the OAuth origin is `https://never-asked.vercel.app` from the deployment host. `APP_ORIGIN` can override that if needed. Do not hardcode secrets in the repo.
+
 ## Test
 
 ```bash
