@@ -12,6 +12,7 @@ import {
 import { QUESTIONS, CATEGORIES } from './questions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Render sets PORT and requires the server to listen on that port at 0.0.0.0.
 const PORT = Number(process.env.PORT || 3000);
 const SESSION_COOKIE = 'na_session';
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -57,7 +58,7 @@ function cookieOpts() {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL),
+    secure: process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER),
     path: '/',
     maxAge: SESSION_MS
   };
@@ -123,24 +124,17 @@ function requestOrigin(req) {
   return parseOrigin(`${proto}://${host}`);
 }
 
-function vercelOrigin(req) {
-  if (!process.env.VERCEL) return '';
-  const fromRequest = requestOrigin(req);
-  if (fromRequest) return fromRequest;
-  if (process.env.VERCEL_ENV === 'production') {
-    const productionHost = String(process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim().replace(/^https?:\/\//, '');
-    if (productionHost) return parseOrigin(`https://${productionHost}`);
-  }
-  const deploymentHost = String(process.env.VERCEL_URL || '').trim().replace(/^https?:\/\//, '');
-  if (deploymentHost) return parseOrigin(`https://${deploymentHost}`);
-  return '';
+function renderOrigin() {
+  return parseOrigin(process.env.RENDER_EXTERNAL_URL);
 }
 
 function originOf(req, { allowReferer = true, allowCookie = true } = {}) {
   const configured = parseOrigin(process.env.APP_ORIGIN);
   if (configured) return configured;
-  const fromVercel = vercelOrigin(req);
-  if (fromVercel) return fromVercel;
+  const fromRender = renderOrigin();
+  if (fromRender) return fromRender;
+  const fromRequest = process.env.RENDER ? requestOrigin(req) : '';
+  if (fromRequest) return fromRequest;
   const fromOrigin = parseOrigin(req.get('origin'));
   if (fromOrigin) return fromOrigin;
   if (allowReferer) {
@@ -798,7 +792,7 @@ app.use((err, _req, res, _next) => {
 export async function startLocalServer() {
   await ready();
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Never Asked running at http://127.0.0.1:${PORT} (${storageBackend()})`);
+    console.log(`Never Asked running on 0.0.0.0:${PORT} (${storageBackend()})`);
   });
 
   async function shutdown() {
@@ -812,7 +806,7 @@ export async function startLocalServer() {
 }
 
 const entry = process.argv[1] ? path.resolve(process.argv[1]) : '';
-if (!process.env.VERCEL && entry === fileURLToPath(import.meta.url)) {
+if (entry === fileURLToPath(import.meta.url)) {
   await startLocalServer();
 }
 

@@ -13,8 +13,8 @@ const SECRET_PATH = path.join(LOCAL_DIR, 'secret');
 const MIGRATIONS_DIR = path.join(ROOT, 'migrations');
 
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? '';
-const onVercel = Boolean(process.env.VERCEL);
-const published = (process.env.CURSOR_APP_ID?.trim() ?? '') !== '' || onVercel;
+const onRender = Boolean(process.env.RENDER);
+const published = (process.env.CURSOR_APP_ID?.trim() ?? '') !== '' || onRender;
 const cache = globalThis;
 
 function poolConfig(connectionString) {

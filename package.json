@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Never Asked — ask family meaningful questions and keep their voice answers.",
   "type": "module",
-  "main": "server.js",
+  "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
     "dev": "node server/index.js",

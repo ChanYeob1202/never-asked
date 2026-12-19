@@ -19,6 +19,8 @@ npm start
 
 Open http://127.0.0.1:3000
 
+The server listens on `process.env.PORT` when that variable is set, and on port `3000` otherwise. It binds to `0.0.0.0`.
+
 ## Published host
 
 Declare Postgres with `cursor-app.json` (`"database": "postgres"`). The platform sets `DATABASE_URL`.
@@ -35,30 +37,34 @@ Optional overrides:
 
 If `APP_SECRET` is unset, the app generates a random secret at runtime and stores it in Postgres so invitation links keep working after restarts.
 
-## Vercel
+## Render
 
-The Express server in `server/index.js` handles every route, including `/api` and `/auth`. `vercel.json` sets the Framework Preset to Express so Vercel does not serve the app as static files.
+Create a Web Service from this repository. The Express server in `server/index.js` handles every route, including `/api` and `/auth`.
 
-Vercel project settings:
+Render settings:
 
-- Framework Preset: Express
-- Root Directory: `.`
-- Build Command: default (`npm run build`) or empty
-- Output Directory: leave unset; do not set it to `public`
-- Install Command: `npm install`
-- Node.js Version: 20.x or later
+- Language: Node
+- Branch: `main`
+- Root Directory: leave empty
+- Build Command: `npm install && npm run build`
+- Start Command: `npm start`
+- Health Check Path: `/api/health`
+
+The start command must keep using `npm start` (`node server/index.js`). The server listens on `process.env.PORT`, which Render sets, and binds to `0.0.0.0`.
 
 Environment variables:
 
-- `DATABASE_URL` — Postgres connection string. Required. The published host does not use local PGlite.
+- `DATABASE_URL` — existing Neon Postgres connection string. Required. Do not commit this value.
 - `GOOGLE_CLIENT_ID`
 - `GOOGLE_CLIENT_SECRET`
+- `NODE_ENV=production` (optional if Render already sets it)
+- `NODE_VERSION=20` (or later)
 
-Google OAuth authorized redirect URI:
+Google OAuth authorized redirect URI, after Render assigns the live URL:
 
-`https://never-asked.vercel.app/auth/google/callback`
+`https://<your-render-host>/auth/google/callback`
 
-On Vercel production, the OAuth origin is `https://never-asked.vercel.app` from the deployment host. `APP_ORIGIN` can override that if needed. Do not hardcode secrets in the repo.
+On Render, the OAuth origin comes from `RENDER_EXTERNAL_URL`, then the request host. Set `APP_ORIGIN` only if you need to override that. Do not hardcode the live URL or any secrets in the repo.
 
 ## Test
 
