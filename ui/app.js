@@ -20,6 +20,35 @@ const list=()=>JSON.parse(localStorage.getItem('letters')||'[]')
 const save=a=>localStorage.setItem('letters',JSON.stringify(a))
 const api=(a,method='GET',body,headers={})=>fetch('/v/'+a.id,{method,headers:{'X-Key':a.r||a.w,...headers},body,cache:'no-store'})
 const link=a=>location.origin+'/#reply='+encodeURIComponent(JSON.stringify({id:a.id,w:a.w,q:a.q,who:a.who}))
+// 내 보관함 링크: the question list, encrypted with a key from the link secret, kept on the server so any device can open it
+const boxKey=()=>localStorage.getItem('box'),boxLink=()=>location.origin+'/#box='+boxKey()
+const gone=()=>JSON.parse(localStorage.getItem('gone')||'[]')
+const boxParts=async k=>({id:(await digest('box-id:'+k)).slice(0,32),auth:await digest('box-auth:'+k),key:await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',enc.encode('box-enc:'+k)),'AES-GCM',false,['encrypt','decrypt'])})
+async function sync(){let k=boxKey();if(!k)return
+ let p=await boxParts(k),res=await fetch('/b/'+p.id,{headers:{'X-Key':p.auth},cache:'no-store'}),remote={letters:[],gone:[]}
+ if(res.status===200){let raw=Uint8Array.from(atob(await res.text()),c=>c.charCodeAt(0));remote=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},p.key,raw.slice(12))))}
+ else if(res.status!==404)throw Error()
+ let g=[...new Set([...gone(),...remote.gone])].slice(-500),seen=new Set(g),all=[]
+ for(let a of [...list(),...remote.letters])if(!seen.has(a.id)){seen.add(a.id);all.push(a)}
+ all.sort((x,y)=>y.date-x.date);save(all);localStorage.setItem('gone',JSON.stringify(g))
+ let iv=crypto.getRandomValues(new Uint8Array(12)),sealed=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},p.key,enc.encode(JSON.stringify({letters:all,gone:g})))),bytes=new Uint8Array(12+sealed.length),str=''
+ bytes.set(iv);bytes.set(sealed,12);for(let x of bytes)str+=String.fromCharCode(x)
+ let put=await fetch('/b/'+p.id,{method:'PUT',headers:{'X-Key':p.auth},body:btoa(str)});if(![200,201].includes(put.status))throw Error()}
+// 답장 알림: web push to this device when a parent answers
+const VAPID='__VAPID_PUBLIC_KEY__',ios=/iPhone|iPad|iPod/.test(navigator.userAgent)
+const canPush=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&VAPID.length>40
+const urlB64=s=>Uint8Array.from(atob((s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
+async function subscription(ask){if(!canPush())return null
+ if(Notification.permission!=='granted'){if(!ask||await Notification.requestPermission()!=='granted')return null}
+ let reg=await navigator.serviceWorker.register('/sw.js');reg=await navigator.serviceWorker.ready
+ return await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64(VAPID)})}
+async function watch(ask,only){let sub=await subscription(ask);if(!sub)return false;let body=JSON.stringify(sub);await Promise.all((only||list()).filter(a=>a.r).map(a=>api(a,'PATCH',body,{'Content-Type':'application/json'}).catch(()=>{})));return true}
+function notifyButton(){if(canPush())return Notification.permission==='granted'?'<p class="muted">이 기기에서 답장 알림을 받고 있어요.</p>':Notification.permission==='denied'?'':'<button class="outline" id="notify">답이 오면 알림 받기</button>'
+ return ios?'<p class="muted">아이폰은 공유 버튼에서 ‘홈 화면에 추가’를 한 뒤 열면 답장 알림을 받을 수 있어요.</p>':''}
+function bindNotify(){if($('#notify'))$('#notify').onclick=async e=>{e.target.disabled=true;try{if(await watch(true)){msg('답이 오면 알려 드릴게요.');e.target.outerHTML='<p class="muted">이 기기에서 답장 알림을 받고 있어요.</p>'}else{msg('알림이 허용되지 않았어요.');e.target.disabled=false}}catch{msg('알림을 켜지 못했어요.');e.target.disabled=false}}}
+function boxCard(){return boxKey()?`<section class="item"><b>내 보관함 링크</b><p>이 링크를 카톡 ‘나와의 채팅’에 보내 두세요. 휴대폰이 바뀌어도, 다른 기기에서도 이 링크로 답장을 들을 수 있어요. 나만 갖고 있어야 하는 링크예요.</p><div class="actions"><button class="main" id="boxcopy">보관함 링크 복사</button>${navigator.share?'<button class="outline" id="boxshare">카톡으로 보내기</button>':''}</div></section>`:''}
+function bindBox(){if($('#boxcopy'))$('#boxcopy').onclick=async()=>{try{await navigator.clipboard.writeText(boxLink());msg('복사했어요. 나와의 채팅에 붙여넣어 두세요.')}catch{prompt('보관함 링크를 복사해 주세요',boxLink())}}
+ if($('#boxshare'))$('#boxshare').onclick=()=>navigator.share({text:'미처 묻지 못한 말 · 내 보관함',url:boxLink()}).catch(()=>{})}
 async function create(btn){
  btn.disabled=true;btn.textContent='만드는 중…'
  try{
@@ -27,9 +56,11 @@ async function create(btn){
  save(list())
  let res=await api(a,'POST',undefined,{'X-Write':await digest(a.w)})
  if(res.status!==201)throw Error()
- save([a,...list()]);if(btn.isConnected)sharing(a)
+ save([a,...list()]);if(!boxKey())localStorage.setItem('box',rand(32))
+ sync().catch(()=>{});watch(false,[a]).catch(()=>{})
+ if(btn.isConnected)sharing(a)
  }catch{msg('링크를 만들지 못했어요. 연결과 브라우저 저장 설정을 확인해 주세요.');btn.disabled=false;btn.textContent='다시 시도'}}
-function sharing(a){show(`<div class="panel"><h1>${a.who}에게 질문을 보내세요</h1><section class="card"><h2>${esc(a.q)}</h2></section><p>링크를 가진 사람은 7일 안에 한 번 답할 수 있어요.<br>가족에게만 보내 주세요.</p><div class="actions"><button id="copy" class="main">링크 복사</button>${navigator.share?'<button id="share" class="outline">메시지로 공유</button>':''}</div><p>답변은 이 브라우저의 보관함에서만 들을 수 있어요. 사이트 데이터를 지우면 열쇠가 사라져요.</p><button onclick="archive()">보관함 열기</button></div>`)
+function sharing(a){show(`<div class="panel"><h1>${a.who}에게 질문을 보내세요</h1><section class="card"><h2>${esc(a.q)}</h2></section><p>링크를 가진 사람은 7일 안에 한 번 답할 수 있어요.<br>가족에게만 보내 주세요.</p><div class="actions"><button id="copy" class="main">링크 복사</button>${navigator.share?'<button id="share" class="outline">메시지로 공유</button>':''}</div>${notifyButton()}<p>답변은 보관함에서 들을 수 있어요. 보관함의 ‘내 보관함 링크’를 저장해 두면 다른 기기에서도 열 수 있어요.</p><button onclick="archive()">보관함 열기</button></div>`);bindNotify()
  $('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(link(a));msg('복사했어요. 가족 대화방에 붙여넣으세요.')}catch{prompt('링크를 복사해 주세요',link(a))}}
  if($('#share'))$('#share').onclick=()=>navigator.share({text:a.who+', 목소리로 답해 줄래?',url:link(a)}).catch(()=>{})}
 function answer(a){blob=null;show(`<div class="panel">${a?'':'<small>체험 모드 · 녹음은 전송되지 않아요</small>'}<section class="card"><div class="tag">${a?.who||who}에게 묻고 싶어요</div><h2>${esc(a?.q||q())}</h2></section><div id="controls"></div></div>`);ready(a)}
@@ -53,8 +84,8 @@ function review(a){let u=url(blob);$('#controls').innerHTML=`<h1>다시 들어�
  finally{if($('#send')){$('#send').disabled=$('#again').disabled=false;$('#send').textContent='답변 보내기'}}}}
 const ext=b=>b.type.includes('mp4')?'m4a':b.type.includes('mpeg')?'mp3':b.type.split('/')[1]?.split(';')[0]||'webm'
 function done(title,desc){show('<div class="panel"><section class="card"><h1>'+title+'</h1><p>'+desc+'</p></section></div>')}
-async function archive(){let all=list();show(`<div class="title"><h1>목소리 보관함</h1><button class="outline" onclick="archive()">새로고침</button></div><p>이 브라우저에서 만든 질문만 보여요. 소중한 녹음은 따로 내려받아 주세요.</p>${all.length?'':'<div class="panel"><section class="card"><p>아직 보낸 질문이 없어요.</p><button class="main" onclick="home()">첫 질문 고르기</button></section></div>'}`,1)
- for(let a of all){let el=document.createElement('div');el.className='item';el.innerHTML=`<div class="row"><small>${a.who}에게 · ${new Date(a.date).toLocaleDateString('ko')}</small><button class="danger">삭제</button></div><b>${esc(a.q)}</b><div class="state">확인 중…</div>`;main.append(el);el.querySelector('button').onclick=async()=>{if(!confirm('질문과 녹음을 영구 삭제할까요? 링크도 닫혀요.'))return;try{let res=await api(a,'DELETE');if(![200,404].includes(res.status))throw Error();save(list().filter(x=>x.id!==a.id));archive()}catch{msg('삭제하지 못했어요. 다시 시도해 주세요.')}};loadVoice(a,el.querySelector('.state'))}}
+async function archive(){let s=++screen;try{await sync()}catch{};if(s!==screen)return;let all=list();show(`<div class="title"><h1>목소리 보관함</h1><button class="outline" onclick="archive()">새로고침</button></div><p>소중한 녹음은 따로 내려받아 두세요.</p>${boxCard()}${all.length?notifyButton():''}${all.length?'':'<div class="panel"><section class="card"><p>아직 보낸 질문이 없어요.</p><button class="main" onclick="home()">첫 질문 고르기</button></section></div>'}`,1)
+ for(let a of all){let el=document.createElement('div');el.className='item';el.innerHTML=`<div class="row"><small>${a.who}에게 · ${new Date(a.date).toLocaleDateString('ko')}</small><button class="danger">삭제</button></div><b>${esc(a.q)}</b><div class="state">확인 중…</div>`;main.append(el);el.querySelector('button').onclick=async()=>{if(!confirm('질문과 녹음을 영구 삭제할까요? 링크도 닫혀요.'))return;try{let res=await api(a,'DELETE');if(![200,404].includes(res.status))throw Error();save(list().filter(x=>x.id!==a.id));localStorage.setItem('gone',JSON.stringify([...gone(),a.id]));archive()}catch{msg('삭제하지 못했어요. 다시 시도해 주세요.')}};loadVoice(a,el.querySelector('.state'))};bindBox();bindNotify()}
 async function loadVoice(a,el){try{let res=await api(a);if(!el.isConnected)return
  if(res.status===202){el.innerHTML='<small>답변 기다리는 중</small> <button>링크 다시 보기</button>';el.querySelector('button').onclick=()=>sharing(a);return}
  if([404,410].includes(res.status)){el.textContent='닫힌 질문이에요.';return}
@@ -62,7 +93,10 @@ async function loadVoice(a,el){try{let res=await api(a);if(!el.isConnected)retur
  let raw=new Uint8Array(await res.arrayBuffer()),data=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},await keyFor(a.w),raw.slice(12))),idx=data.indexOf(10),type=new TextDecoder().decode(data.slice(0,idx));if(!/^audio\/[a-z0-9.+-]+$/i.test(type))throw Error()
  let b=new Blob([data.slice(idx+1)],{type}),u=url(b);el.innerHTML=`<audio controls src="${u}"></audio><a class="btn outline" href="${u}" download="목소리.${ext(b)}">녹음 내려받기</a>`
  }catch{el.textContent='답변을 열지 못했어요. 새로고침해 주세요.'}}
-async function openApp(){if(!location.hash.startsWith('#reply=')){home();return}
+async function openApp(){
+ if(location.hash.startsWith('#box=')){let k=location.hash.slice(5);history.replaceState(null,'','/#archive');if(/^[a-f0-9]{64}$/.test(k))localStorage.setItem('box',k);archive();return}
+ if(location.hash==='#archive'){archive();return}
+ if(!location.hash.startsWith('#reply=')){home();return}
  $('header').style.display='none';try{let a=JSON.parse(decodeURIComponent(location.hash.slice(7)));if(!['엄마','아빠','부모님'].includes(a.who)||typeof a.q!=='string'||a.q.length>150||!/^[a-f0-9]{32}$/.test(a.id)||!/^[a-f0-9]{64}$/.test(a.w))throw Error()
  delete a.r;answer(a);let s=screen,res=await api(a);if(screen===s&&!stream&&[403,404,409,410].includes(res.status))done(res.status===409?'이미 답한 질문이에요':'닫힌 질문이에요','새 질문 링크를 요청해 주세요.')}catch{done('질문을 열 수 없어요','연결을 확인하고 링크를 다시 열어 주세요.')}}
 window.onhashchange=()=>location.reload();window.addEventListener('pagehide',clean);openApp()

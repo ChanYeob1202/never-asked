@@ -1,1 +1,1 @@
-{"name":"never-asked","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node test.mjs"},"dependencies":{"@vercel/blob":"^3.0.0"},"engines":{"node":"22.x"}}
+{"name":"never-asked","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node test.mjs"},"dependencies":{"@vercel/blob":"^3.0.0","web-push":"^3.6.7"},"engines":{"node":"22.x"}}
