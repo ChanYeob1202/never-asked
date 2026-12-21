@@ -21,7 +21,20 @@ function show(html,n=0){clean();main.innerHTML=html;document.querySelectorAll('n
 const q=()=>custom||questions[i][1]
 function home(){show(`<div class="title"><h1>${L('누구에게 물어볼까요?','Who would you like to ask?')}</h1><div class="tabs">${['엄마','아빠','부모님'].map(w=>`<button class="${who===w?'selected':''}" aria-pressed="${who===w}" onclick="who='${w}';home()">${W(w)}</button>`).join('')}</div></div>
 <section class="card"><div><div class="tag">${L(who+'에게','For '+W(who))} · ${custom?L('나의 질문','My question'):questions[i][0]}</div><h2>${esc(q())}</h2><div class="tools"><button onclick="custom='';i=(i+1)%questions.length;home()">${icon('M20 10a8 8 0 1 0-1 7M20 4v6h-6')}${L('다른 질문','Another question')}</button><button onclick="edit()">${icon('M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4')}${L('직접 쓰기','Write my own')}</button></div></div>${$('#tape').innerHTML}</section>
-<div class="actions"><button class="main" onclick="create(this)">${icon('M4 5h16v14H4zM4 6l8 6 8-6')}${L('질문 링크 만들기','Create question link')}</button><button class="outline" onclick="answer()">${mic}${L('부모님 화면 체험','Preview the parent screen')}</button></div><p class="muted">${L('부모님은 가입 없이 목소리로 답할 수 있어요.','Your parents can answer with their voice, no sign-up needed.')}</p>`)}
+<div class="actions"><button class="main" onclick="create(this)">${icon('M4 5h16v14H4zM4 6l8 6 8-6')}${L('질문 링크 만들기','Create question link')}</button><button class="outline" onclick="answer()">${mic}${L('부모님 화면 체험','Preview the parent screen')}</button></div><p class="muted">${L('부모님은 가입 없이 목소리로 답할 수 있어요.','Your parents can answer with their voice, no sign-up needed.')} <a href="#" onclick="intro();return false">${L('사용법 보기','How it works')}</a></p>`)}
+// First-visit introduction and how-to; reopened from the link under the home screen
+function intro(){localStorage.setItem('seen','1');const steps=lang==='en'?[
+['Pick a question','Choose one of our questions for Mom or Dad, or write your own.'],
+['Send the link','Create a question link and send it in your family chat. Your parent answers with their voice, no app or sign-up needed.'],
+['Listen in your archive','When they answer, a number shows on Archive. Turn on notifications to hear about it right away.'],
+['Keep your archive link','Save “My archive link” in a message to yourself, so you can open your answers on any phone.']]:[
+['질문 고르기','엄마, 아빠에게 묻고 싶은 질문을 고르거나 직접 써요.'],
+['링크 보내기','질문 링크를 만들어 가족 대화방에 보내요. 부모님은 앱 설치나 가입 없이 목소리로 답해요.'],
+['보관함에서 듣기','답이 오면 보관함에 숫자가 떠요. 알림을 켜 두면 바로 알 수 있어요.'],
+['보관함 링크 저장하기','‘내 보관함 링크’를 카톡 나와의 채팅에 보내 두면 휴대폰이 바뀌어도 답장을 들을 수 있어요.']]
+ show(`<div class="panel intro"><section class="card"><h1>${L('미처 묻지 못한 말','Never Asked')}</h1><p>${L('평소엔 쑥스러워 묻지 못했던 질문을 부모님께 보내고, 그 대답을 부모님 목소리로 간직하는 곳이에요.','Send your parents the questions you never got around to asking, and keep their answers in their own voice.')}</p></section>
+<ol class="steps">${steps.map(([t,d],n)=>`<li><b>${n+1}. ${t}</b><p>${d}</p></li>`).join('')}</ol>
+<button class="main" onclick="home()">${L('시작하기','Get started')}</button><p class="muted">${L('녹음은 암호화되어 질문을 만든 사람만 들을 수 있어요.','Recordings are encrypted. Only the person who asked can listen.')}</p></div>`)}
 function edit(){show(`<div class="panel"><h1>${L(who+'에게 하고 싶은 말','What you want to ask '+W(who))}</h1><textarea maxlength="150" aria-label="${L('질문','Question')}">${esc(q())}</textarea><button onclick="home()">${L('취소','Cancel')}</button><button class="main" onclick="custom=$('textarea').value.trim();home()">${L('이 질문으로 할게요','Use this question')}</button></div>`);$('textarea').select()}
 const hex=a=>Array.from(new Uint8Array(a),v=>v.toString(16).padStart(2,'0')).join(''),rand=n=>hex(crypto.getRandomValues(new Uint8Array(n))),enc=new TextEncoder()
 const digest=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)))
@@ -113,7 +126,7 @@ async function openApp(){
  if(!location.hash.startsWith('#reply=')){badge();setInterval(()=>{if(!document.hidden)badge()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)badge()})}
  if(location.hash.startsWith('#box=')){let k=location.hash.slice(5);history.replaceState(null,'','/#archive');if(/^[a-f0-9]{64}$/.test(k))localStorage.setItem('box',k);archive();return}
  if(location.hash==='#archive'){archive();return}
- if(!location.hash.startsWith('#reply=')){home();return}
+ if(!location.hash.startsWith('#reply=')){localStorage.getItem('seen')||list().length?home():intro();return}
  $('header').style.display='none';try{let a=JSON.parse(decodeURIComponent(location.hash.slice(7)));if(!['엄마','아빠','부모님'].includes(a.who)||typeof a.q!=='string'||a.q.length>150||!/^[a-f0-9]{32}$/.test(a.id)||!/^[a-f0-9]{64}$/.test(a.w))throw Error()
  delete a.r;answer(a);let s=screen,res=await api(a);if(screen===s&&!stream&&[403,404,409,410].includes(res.status))done(res.status===409?L('이미 답한 질문이에요','This question was already answered'):L('닫힌 질문이에요','This question is closed'),L('새 질문 링크를 요청해 주세요.','Ask for a new question link.'))}catch{done(L('질문을 열 수 없어요','Could not open the question'),L('연결을 확인하고 링크를 다시 열어 주세요.','Check your connection and open the link again.'))}}
 window.onhashchange=()=>location.reload();window.addEventListener('pagehide',clean);openApp()
