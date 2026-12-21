@@ -17,7 +17,7 @@ for(let [method,key,status,body,headers] of [
  ['PUT',w,201,'0'.repeat(50),{'Content-Length':'50'}],['PUT',w,409,'0'.repeat(50),{'Content-Length':'50'}],
  ['GET',w,409],['HEAD',r,200],['GET',r,200],['GET','d'.repeat(64),403],['DELETE',w,403],['DELETE',r,200],['GET',r,404]])
  assert.equal((await req(method,key,body,headers)).status,status,method+' '+status)
-assert.equal(sent.length,1,'one notification for one answer');assert.equal(sent[0].length,1,'duplicate subscription stored once')
+assert.equal(sent.length,1,'one notification for one answer');assert.equal(sent[0][0].lang,'ko');assert.equal(sent[0].length,1,'duplicate subscription stored once')
 assert.ok(![...db.keys()].length,'delete removes meta, voice and subscriptions')
 await req('POST',r);assert.equal((await req('PUT',w,'0'.repeat(4400001),{'Content-Length':'4400001'})).status,413)
 // box
