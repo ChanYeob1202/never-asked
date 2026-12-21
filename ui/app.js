@@ -9,7 +9,7 @@ const $=q=>document.querySelector(q),main=$('main'),questions=lang==='en'?[
 ['Dreams & youth','When you were my age,\nwhat did you dream about?'],['Childhood','What was your favorite\ngame as a kid?'],['Our family','How did you feel when\nyou first held me?'],['A precious memory','If you could go back to one day,\nwhich day would it be?'],['Music','Could you play me a song\nyou loved at twenty?'],['My story','Is there a story about me as a kid\nthat I have never heard?'],['Heart','When do you laugh\nthe most these days?'],['Taste of memory','Is there a childhood food\nyou still think about?']]:[
 ['꿈과 청춘','내 나이 때는\n어떤 꿈을 꿨어?'],['어린 시절','어릴 때 가장 좋아했던\n놀이는 뭐였어?'],['우리 가족','나를 처음 안았을 때\n어떤 기분이었어?'],['소중한 기억','딱 하루로 돌아간다면\n언제로 가고 싶어?'],['음악','스무 살 때 즐겨 듣던 노래를\n조금만 들려줄래?'],['나의 이야기','내가 모르는 내 어릴 적\n이야기가 있어?'],['마음','요즘 언제 제일 많이 웃어?'],['추억의 맛','지금도 가끔 생각나는\n어린 시절 음식이 있어?']]
 document.documentElement.lang=lang;document.title=L('미처 묻지 못한 말','Never Asked')
-$('#brandname').textContent=L('미처 묻지 못한 말','Never Asked');$('#navask').textContent=L('질문하기','Ask');$('#navbox').textContent=L('보관함','Archive');$('#langbtn').textContent=L('English','한국어')
+$('#brandname').textContent=L('미처 묻지 못한 말','Never Asked');$('#navask').textContent=L('질문하기','Ask');$('#navbox').textContent=L('보관함','Archive');$('#navguide').textContent=L('사용법','Guide');$('#langbtn').textContent=L('English','한국어')
 let who='엄마',i=0,custom='',timer,rec,stream,clock,blob,screen=0,urls=[]
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const icon=d=>'<svg class="icon" viewBox="0 0 24 24"><path d="'+d+'"/></svg>'
@@ -34,7 +34,7 @@ function intro(){localStorage.setItem('seen','1');const steps=lang==='en'?[
 ['보관함 링크 저장하기','‘내 보관함 링크’를 카톡 나와의 채팅에 보내 두면 휴대폰이 바뀌어도 답장을 들을 수 있어요.']]
  show(`<div class="panel intro"><section class="card"><h1>${L('미처 묻지 못한 말','Never Asked')}</h1><p>${L('평소엔 쑥스러워 묻지 못했던 질문을 부모님께 보내고, 그 대답을 부모님 목소리로 간직하는 곳이에요.','Send your parents the questions you never got around to asking, and keep their answers in their own voice.')}</p></section>
 <ol class="steps">${steps.map(([t,d],n)=>`<li><b>${n+1}. ${t}</b><p>${d}</p></li>`).join('')}</ol>
-<button class="main" onclick="home()">${L('시작하기','Get started')}</button><p class="muted">${L('녹음은 암호화되어 질문을 만든 사람만 들을 수 있어요.','Recordings are encrypted. Only the person who asked can listen.')}</p></div>`)}
+<button class="main" onclick="home()">${L('시작하기','Get started')}</button><p class="muted">${L('녹음은 암호화되어 질문을 만든 사람만 들을 수 있어요.','Recordings are encrypted. Only the person who asked can listen.')}</p></div>`,2)}
 function edit(){show(`<div class="panel"><h1>${L(who+'에게 하고 싶은 말','What you want to ask '+W(who))}</h1><textarea maxlength="150" aria-label="${L('질문','Question')}">${esc(q())}</textarea><button onclick="home()">${L('취소','Cancel')}</button><button class="main" onclick="custom=$('textarea').value.trim();home()">${L('이 질문으로 할게요','Use this question')}</button></div>`);$('textarea').select()}
 const hex=a=>Array.from(new Uint8Array(a),v=>v.toString(16).padStart(2,'0')).join(''),rand=n=>hex(crypto.getRandomValues(new Uint8Array(n))),enc=new TextEncoder()
 const digest=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)))
