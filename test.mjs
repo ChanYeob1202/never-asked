@@ -12,10 +12,10 @@ const req=(method,k,body,headers={})=>handle(new Request('https://test/api/v?id=
 let r='c'.repeat(64),w='b'.repeat(64)
 const sub=JSON.stringify({endpoint:'https://fcm.googleapis.com/fcm/send/abc',keys:{p256dh:'BPk',auth:'xyz'}})
 for(let [method,key,status,body,headers] of [
- ['POST',r,201],['POST',r,409],['GET',w,202],
+ ['POST',r,201],['POST',r,409],['GET',w,202],['HEAD',r,202],
  ['PATCH',w,403,sub],['PATCH',r,400,'{"endpoint":"https://evil.example/x","keys":{"p256dh":"a","auth":"b"}}'],['PATCH',r,204,sub],['PATCH',r,204,sub],
  ['PUT',w,201,'0'.repeat(50),{'Content-Length':'50'}],['PUT',w,409,'0'.repeat(50),{'Content-Length':'50'}],
- ['GET',w,409],['GET',r,200],['GET','d'.repeat(64),403],['DELETE',w,403],['DELETE',r,200],['GET',r,404]])
+ ['GET',w,409],['HEAD',r,200],['GET',r,200],['GET','d'.repeat(64),403],['DELETE',w,403],['DELETE',r,200],['GET',r,404]])
  assert.equal((await req(method,key,body,headers)).status,status,method+' '+status)
 assert.equal(sent.length,1,'one notification for one answer');assert.equal(sent[0].length,1,'duplicate subscription stored once')
 assert.ok(![...db.keys()].length,'delete removes meta, voice and subscriptions')

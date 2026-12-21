@@ -28,12 +28,18 @@ async function sync(){let k=boxKey();if(!k)return
  let p=await boxParts(k),res=await fetch('/b/'+p.id,{headers:{'X-Key':p.auth},cache:'no-store'}),remote={letters:[],gone:[]}
  if(res.status===200){let raw=Uint8Array.from(atob(await res.text()),c=>c.charCodeAt(0));remote=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},p.key,raw.slice(12))))}
  else if(res.status!==404)throw Error()
- let g=[...new Set([...gone(),...remote.gone])].slice(-500),seen=new Set(g),all=[]
- for(let a of [...list(),...remote.letters])if(!seen.has(a.id)){seen.add(a.id);all.push(a)}
+ let g=[...new Set([...gone(),...remote.gone])].slice(-500),seen=new Set(g),all=[],both=[...list(),...remote.letters],heard=new Set(both.filter(a=>a.heard).map(a=>a.id))
+ for(let a of both)if(!seen.has(a.id)){seen.add(a.id);all.push(heard.has(a.id)?{...a,heard:1}:a)}
  all.sort((x,y)=>y.date-x.date);save(all);localStorage.setItem('gone',JSON.stringify(g))
  let iv=crypto.getRandomValues(new Uint8Array(12)),sealed=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},p.key,enc.encode(JSON.stringify({letters:all,gone:g})))),bytes=new Uint8Array(12+sealed.length),str=''
  bytes.set(iv);bytes.set(sealed,12);for(let x of bytes)str+=String.fromCharCode(x)
  let put=await fetch('/b/'+p.id,{method:'PUT',headers:{'X-Key':p.auth},body:btoa(str)});if(![200,201].includes(put.status))throw Error()}
+// 새 답장 숫자: answers that arrived but were not listened to yet, on the 보관함 button and the app icon
+async function badge(){let n=0;await Promise.all(list().filter(a=>a.r&&!a.heard).map(async a=>{try{if((await api(a,'HEAD')).status===200)n++}catch{}}))
+ let b=$('#badge');if(b){b.textContent=n>9?'9+':n;b.hidden=!n}
+ if(navigator.setAppBadge)(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}
+let heardTimer
+function markHeard(a){save(list().map(x=>x.id===a.id?{...x,heard:1}:x));clearTimeout(heardTimer);heardTimer=setTimeout(()=>sync().catch(()=>{}).then(badge),800)}
 // 답장 알림: web push to this device when a parent answers
 const VAPID='__VAPID_PUBLIC_KEY__',ios=/iPhone|iPad|iPod/.test(navigator.userAgent)
 const canPush=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&VAPID.length>40
@@ -84,16 +90,17 @@ function review(a){let u=url(blob);$('#controls').innerHTML=`<h1>다시 들어�
  finally{if($('#send')){$('#send').disabled=$('#again').disabled=false;$('#send').textContent='답변 보내기'}}}}
 const ext=b=>b.type.includes('mp4')?'m4a':b.type.includes('mpeg')?'mp3':b.type.split('/')[1]?.split(';')[0]||'webm'
 function done(title,desc){show('<div class="panel"><section class="card"><h1>'+title+'</h1><p>'+desc+'</p></section></div>')}
-async function archive(){let s=++screen;try{await sync()}catch{};if(s!==screen)return;let all=list();show(`<div class="title"><h1>목소리 보관함</h1><button class="outline" onclick="archive()">새로고침</button></div><p>소중한 녹음은 따로 내려받아 두세요.</p>${boxCard()}${all.length?notifyButton():''}${all.length?'':'<div class="panel"><section class="card"><p>아직 보낸 질문이 없어요.</p><button class="main" onclick="home()">첫 질문 고르기</button></section></div>'}`,1)
+async function archive(){let s=++screen;try{await sync()}catch{};badge();if(s!==screen)return;let all=list();show(`<div class="title"><h1>목소리 보관함</h1><button class="outline" onclick="archive()">새로고침</button></div><p>소중한 녹음은 따로 내려받아 두세요.</p>${boxCard()}${all.length?notifyButton():''}${all.length?'':'<div class="panel"><section class="card"><p>아직 보낸 질문이 없어요.</p><button class="main" onclick="home()">첫 질문 고르기</button></section></div>'}`,1)
  for(let a of all){let el=document.createElement('div');el.className='item';el.innerHTML=`<div class="row"><small>${a.who}에게 · ${new Date(a.date).toLocaleDateString('ko')}</small><button class="danger">삭제</button></div><b>${esc(a.q)}</b><div class="state">확인 중…</div>`;main.append(el);el.querySelector('button').onclick=async()=>{if(!confirm('질문과 녹음을 영구 삭제할까요? 링크도 닫혀요.'))return;try{let res=await api(a,'DELETE');if(![200,404].includes(res.status))throw Error();save(list().filter(x=>x.id!==a.id));localStorage.setItem('gone',JSON.stringify([...gone(),a.id]));archive()}catch{msg('삭제하지 못했어요. 다시 시도해 주세요.')}};loadVoice(a,el.querySelector('.state'))};bindBox();bindNotify()}
 async function loadVoice(a,el){try{let res=await api(a);if(!el.isConnected)return
  if(res.status===202){el.innerHTML='<small>답변 기다리는 중</small> <button>링크 다시 보기</button>';el.querySelector('button').onclick=()=>sharing(a);return}
  if([404,410].includes(res.status)){el.textContent='닫힌 질문이에요.';return}
  if(res.status!==200)throw Error()
  let raw=new Uint8Array(await res.arrayBuffer()),data=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},await keyFor(a.w),raw.slice(12))),idx=data.indexOf(10),type=new TextDecoder().decode(data.slice(0,idx));if(!/^audio\/[a-z0-9.+-]+$/i.test(type))throw Error()
- let b=new Blob([data.slice(idx+1)],{type}),u=url(b);el.innerHTML=`<audio controls src="${u}"></audio><a class="btn outline" href="${u}" download="목소리.${ext(b)}">녹음 내려받기</a>`
+ let b=new Blob([data.slice(idx+1)],{type}),u=url(b),fresh=!list().find(x=>x.id===a.id)?.heard;if(fresh)markHeard(a);el.innerHTML=`${fresh?'<small class="new">새 답장</small>':''}<audio controls src="${u}"></audio><a class="btn outline" href="${u}" download="목소리.${ext(b)}">녹음 내려받기</a>`
  }catch{el.textContent='답변을 열지 못했어요. 새로고침해 주세요.'}}
 async function openApp(){
+ if(!location.hash.startsWith('#reply=')){badge();setInterval(()=>{if(!document.hidden)badge()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)badge()})}
  if(location.hash.startsWith('#box=')){let k=location.hash.slice(5);history.replaceState(null,'','/#archive');if(/^[a-f0-9]{64}$/.test(k))localStorage.setItem('box',k);archive();return}
  if(location.hash==='#archive'){archive();return}
  if(!location.hash.startsWith('#reply=')){home();return}
